@@ -60,7 +60,7 @@ spring:
 # 配置阿里云文本向量化服务的API密钥和模型参数
 dashscope:
   api:
-    key: ${DASHSCOPE_API_KEY:your-api-key-here}  # 从环境变量读取或使用默认值（用于自定义配置）
+    key: ${DASHSCOPE_API_KEY:sk-ec144f1aab4e405b8d6e78875fbe552e}  # 从环境变量读取或使用默认值（用于自定义配置）
   embedding:
     model: text-embedding-v4  # 阿里云文本向量化模型
 

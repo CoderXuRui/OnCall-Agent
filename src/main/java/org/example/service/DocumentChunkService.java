@@ -59,112 +59,153 @@ public class DocumentChunkService {
      * 按照 Markdown 标题分割文档
      */
     private List<Section> splitByHeadings(String content) {
+        // 创建一个新的ArrayList来存储分割后的章节
         List<Section> sections = new ArrayList<>();
-        
-        // 匹配 Markdown 标题：# 标题, ## 标题, ### 标题等
+
+        // 编译正则表达式模式，匹配Markdown标题格式：^代表行首，#{1,6}匹配1-6个井号，\\s+匹配至少一个空格，(.+)捕获标题文本
         Pattern headingPattern = Pattern.compile("^(#{1,6})\\s+(.+)$", Pattern.MULTILINE);
+        // 使用编译好的模式创建Matcher对象，在content中查找匹配项
         Matcher matcher = headingPattern.matcher(content);
 
+        // 记录上一次匹配结束的位置，初始为0
         int lastEnd = 0;
+        // 存储当前章节的标题，初始为null
         String currentTitle = null;
 
+        // 在内容中循环查找匹配的标题模式
         while (matcher.find()) {
-            // 保存上一个章节
+            // 如果上一个匹配结束位置小于当前匹配开始位置，说明中间有内容需要保存
             if (lastEnd < matcher.start()) {
+                // 截取上一个标题后到当前标题前的内容，并去除首尾空白字符
                 String sectionContent = content.substring(lastEnd, matcher.start()).trim();
+                // 如果截取的内容不为空，则添加新的章节
                 if (!sectionContent.isEmpty()) {
+                    // 创建Section对象，包含当前标题、截取内容和起始索引
                     sections.add(new Section(currentTitle, sectionContent, lastEnd));
                 }
             }
 
-            // 更新当前标题
+            // 提取当前匹配的标题文本部分（第二个捕获组），并去除首尾空白字符
             currentTitle = matcher.group(2).trim();
+            // 更新lastEnd为当前匹配的开始位置
             lastEnd = matcher.start();
         }
 
-        // 添加最后一个章节
+        // 查找结束后，如果还有剩余内容（从lastEnd到文档末尾），需要添加为最后一个章节
         if (lastEnd < content.length()) {
+            // 截取剩余内容并去除首尾空白字符
             String sectionContent = content.substring(lastEnd).trim();
+            // 如果截取的内容不为空，则添加章节
             if (!sectionContent.isEmpty()) {
+                // 创建Section对象，使用当前标题、剩余内容和起始索引
                 sections.add(new Section(currentTitle, sectionContent, lastEnd));
             }
         }
 
-        // 如果没有找到任何标题，将整个文档作为一个章节
+        // 如果sections列表仍为空（说明没有找到任何标题），将整个文档作为单个章节
         if (sections.isEmpty()) {
+            // 创建Section对象，标题为null，内容为整个文档，起始索引为0
             sections.add(new Section(null, content, 0));
         }
 
+        // 返回分割后的章节列表
         return sections;
     }
 
     /**
      * 对单个章节进行分片
      */
+
+// 定义私有方法，接收Section对象和起始分片索引，返回DocumentChunk对象列表
     private List<DocumentChunk> chunkSection(Section section, int startChunkIndex) {
+        // 创建一个新的ArrayList来存储分片结果
         List<DocumentChunk> chunks = new ArrayList<>();
+        // 提取章节中的内容
         String content = section.content;
+        // 提取章节中的标题
         String title = section.title;
 
-        // 如果章节内容小于最大尺寸，直接作为一个分片
+        // 检查章节内容长度是否小于等于配置的最大尺寸
         if (content.length() <= chunkConfig.getMaxSize()) {
+            // 创建一个新的DocumentChunk对象
             DocumentChunk chunk = new DocumentChunk(
-                content, 
-                section.startIndex, 
-                section.startIndex + content.length(), 
-                startChunkIndex
+                    content,                    // 分片内容
+                    section.startIndex,         // 分片起始索引
+                    section.startIndex + content.length(),  // 分片结束索引
+                    startChunkIndex             // 分片序号
             );
+            // 设置分片标题
             chunk.setTitle(title);
+            // 将分片添加到列表中
             chunks.add(chunk);
+            // 直接返回分片列表（因为内容较短，无需进一步分割）
             return chunks;
         }
 
         // 章节内容较长，需要进一步分片
         // 优先在段落边界分割
+        // 将章节内容按段落分割成列表
         List<String> paragraphs = splitByParagraphs(content);
-        
+
+        // 创建StringBuilder用于构建当前分片内容
         StringBuilder currentChunk = new StringBuilder();
+        // 初始化当前分片的起始索引为章节的起始索引
         int currentStartIndex = section.startIndex;
+        // 初始化分片索引为传入的起始索引
         int chunkIndex = startChunkIndex;
 
+        // 遍历所有段落
         for (String paragraph : paragraphs) {
-            // 如果当前分片加上新段落超过最大尺寸
-            if (currentChunk.length() > 0 && 
-                currentChunk.length() + paragraph.length() > chunkConfig.getMaxSize()) {
-                
-                // 保存当前分片
+            // 检查当前分片已有的内容加上新段落是否会超出最大尺寸
+            if (currentChunk.length() > 0 &&
+                    currentChunk.length() + paragraph.length() > chunkConfig.getMaxSize()) {
+
+                // 当前分片即将超限，先保存当前分片
+                // 获取当前分片内容并去除首尾空白字符
                 String chunkContent = currentChunk.toString().trim();
+                // 创建新的DocumentChunk对象
                 DocumentChunk chunk = new DocumentChunk(
-                    chunkContent,
-                    currentStartIndex,
-                    currentStartIndex + chunkContent.length(),
-                    chunkIndex++
+                        chunkContent,                           // 分片内容
+                        currentStartIndex,                      // 分片起始索引
+                        currentStartIndex + chunkContent.length(),  // 分片结束索引
+                        chunkIndex++                            // 分片序号并递增
                 );
+                // 设置分片标题
                 chunk.setTitle(title);
+                // 将分片添加到列表中
                 chunks.add(chunk);
 
-                // 开始新分片，包含重叠部分
+                // 准备开始新分片，包含重叠部分以保持上下文连续性
+                // 获取重叠文本（从当前分片内容的末尾提取）
                 String overlap = getOverlapText(chunkContent);
+                // 用重叠文本初始化新的分片内容
                 currentChunk = new StringBuilder(overlap);
+                // 更新当前分片的起始索引，考虑重叠部分的长度
                 currentStartIndex = currentStartIndex + chunkContent.length() - overlap.length();
             }
 
+            // 将当前段落添加到当前分片中，段落之间用两个换行符分隔
             currentChunk.append(paragraph).append("\n\n");
         }
 
-        // 保存最后一个分片
+        // 循环结束后，保存最后一个分片（可能不为空）
         if (currentChunk.length() > 0) {
+            // 获取最后的分片内容并去除首尾空白字符
             String chunkContent = currentChunk.toString().trim();
+            // 创建最后一个DocumentChunk对象
             DocumentChunk chunk = new DocumentChunk(
-                chunkContent,
-                currentStartIndex,
-                currentStartIndex + chunkContent.length(),
-                chunkIndex
+                    chunkContent,                           // 分片内容
+                    currentStartIndex,                      // 分片起始索引
+                    currentStartIndex + chunkContent.length(),  // 分片结束索引
+                    chunkIndex                              // 分片序号
             );
+            // 设置分片标题
             chunk.setTitle(title);
+            // 将最后一个分片添加到列表中
             chunks.add(chunk);
         }
 
+        // 返回分片结果列表
         return chunks;
     }
 
